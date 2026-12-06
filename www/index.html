@@ -56,6 +56,17 @@ let DB;try{DB=JSON.parse(localStorage.getItem('cg2'))}catch(e){}
 DB=DB||{users:{},chats:{},me:null};
 function save(){try{localStorage.setItem('cg2',JSON.stringify(DB))}catch(e){toast('Память заполнена — удалите старые файлы')}}
 let S={v:'auth',chat:null,tmp:{}};
+const CREATOR='cosmogramcreator';
+const CREATOR_KEY='COSMO-2026-CREATOR'; // ИЗМЕНИ этот ключ перед сборкой!
+const STICKERS=['😀','😂','😍','😎','🥳','😭','😡','🤯','🥺','😴','🤔','🙌','👍','👎','❤️','🔥','💯','🎉','👻','💀','🤖','👽','🐱','🐶','🦊','🐼','🚀','🌙','⭐','🪐','☄️','🛸'];
+const GIFTS=[{id:'rose',e:'🌹',n:'Роза',p:10},{id:'cake',e:'🎂',n:'Торт',p:25},{id:'bear',e:'🧸',n:'Мишка',p:50},{id:'rocket',e:'🚀',n:'Ракета',p:100},{id:'ring',e:'💍',n:'Кольцо',p:250},{id:'planet',e:'🪐',n:'Планета',p:500},{id:'crown',e:'👑',n:'Корона',p:1000},{id:'diamond',e:'💎',n:'Алмаз',p:2500}];
+const isCr=u=>u&&u.username===CREATOR;
+const bal=u=>isCr(u)?'∞':(u.coins||0);
+const nmx=u=>esc(u.name)+(isCr(u)?' ✔️':'');
+function claimOk(x,phone){if(x.toLowerCase()!==CREATOR)return true;const cur=Object.values(DB.users).find(o=>o.username===CREATOR);
+ if(cur&&cur.phone!==phone){toast('Это имя зарезервировано');return false}
+ if(cur&&cur.phone===phone)return true;
+ const k=prompt('Это имя зарезервировано. Введите ключ создателя');if(k===CREATOR_KEY)return true;toast('Неверный ключ');return false}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const colors=['#e17076','#faa774','#a695e7','#7bc862','#6ec9cb','#65aadd','#ee7aae'];
 function avatar(o,sz){const c=colors[(o.name||o.title||'?').charCodeAt(0)%7];const t=(o.name||o.title||'?')[0].toUpperCase();
@@ -67,7 +78,7 @@ function render(){
  const a=$('#app');
  if(!DB.me&&S.v!=='auth'&&S.v!=='code'&&S.v!=='profile0')S.v='auth';
  if(DB.me&&['auth','code','profile0'].includes(S.v))S.v='list';
- ({auth:vAuth,code:vCode,profile0:vProfile0,list:vList,chat:vChat,newchat:vNew,newgroup:vGroup,profile:vProfile,info:vInfo}[S.v])(a)}
+ ({auth:vAuth,code:vCode,profile0:vProfile0,list:vList,chat:vChat,newchat:vNew,newgroup:vGroup,profile:vProfile,info:vInfo,creator:vCreator}[S.v])(a)}
 function go(v,x){S.v=v;if(x!==undefined)S.chat=x;render()}
 /* ---- auth ---- */
 function vAuth(a){a.innerHTML=`<div class="pane" style="justify-content:center"><div class="logo">🚀</div><h2 style="margin:0">Космограм</h2><div class="mut">Введите номер телефона, мы отправим код подтверждения</div>
@@ -86,14 +97,16 @@ function vProfile0(a){S.tmp.avatar=S.tmp.avatar||'';a.innerHTML=`<div class="bar
 <input id="nm" placeholder="Имя" value="${esc(S.tmp.name||'')}"><input id="un" placeholder="Имя пользователя (@username)"><button class="btn" id="ok">Готово</button></div>`;
  $('#ok').onclick=()=>{const n=$('#nm').value.trim(),u=$('#un').value.trim().replace(/^@/,'');if(!n)return toast('Введите имя');
   if(u&&Object.values(DB.users).some(x=>x.username===u))return toast('Это имя пользователя занято');
-  DB.users[S.tmp.phone]={phone:S.tmp.phone,name:n,username:u,avatar:S.tmp.avatar};DB.me=S.tmp.phone;save();go('list')}}
+  if(u&&!claimOk(u,S.tmp.phone))return;
+  DB.users[S.tmp.phone]={phone:S.tmp.phone,name:n,username:u,avatar:S.tmp.avatar,coins:0,gifts:[]};DB.me=S.tmp.phone;save();go('list')}}
+function giftsHtml(u){const g=u.gifts||[];if(!g.length)return '';return `<div class="sh" style="align-self:flex-start;padding:0">🎁 Подарки (${g.length})</div><div style="width:100%;display:flex;flex-wrap:wrap;gap:8px">${g.map(x=>`<div style="background:var(--panel);border-radius:12px;padding:8px 10px;text-align:center;font-size:30px">${x.e}<div style="font-size:11px;color:var(--mut)">${esc(x.n)}</div></div>`).join('')}</div>`}
 function pickAv(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const d=await img(i.files[0],256);
  if(cb)cb(d);else{S.tmp.avatar=d;S.tmp.name=$('#nm').value;render()}};i.click()}
 function img(f,max){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.8))};im.src=fr.result};fr.readAsDataURL(f)})}
 /* ---- chats ---- */
 const pid=(a,b)=>'p:'+[a,b].sort().join('|');
 function chatView(c){ // normalized title/avatar for current user
- if(c.type==='private'){const o=DB.users[c.members.find(m=>m!==DB.me)||DB.me];return{...c,title:c.members.length===1?'Избранное':o.name,avatar:o.avatar,sub:o.username?'@'+o.username:o.phone}}
+ if(c.type==='private'){const o=DB.users[c.members.find(m=>m!==DB.me)||DB.me];return{...c,title:c.members.length===1?'Избранное':o.name+(isCr(o)?' ✔️':''),avatar:o.avatar,sub:o.username?'@'+o.username:o.phone}}
  return{...c,sub:c.type==='channel'?c.members.length+' подписчиков':c.members.length+' участников'}}
 function myChats(){return Object.values(DB.chats).filter(c=>c.members.includes(DB.me)).map(chatView).sort((a,b)=>(b.msgs.at(-1)?.t||b.created)-(a.msgs.at(-1)?.t||a.created))}
 const tm=t=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
@@ -104,12 +117,12 @@ function vList(a){const u=me();const q=S.q||'';
  const ls=$('#ls');let cs=myChats().filter(c=>!q||c.title.toLowerCase().includes(q.toLowerCase()));
  if(!cs.length)ls.innerHTML='<div class="mut" style="padding:40px">Пока нет чатов.<br>Нажмите ✎, чтобы начать общение</div>';
  cs.forEach(c=>{const l=c.msgs.at(-1);const r=document.createElement('div');r.className='row';
-  r.innerHTML=`${avatar(c)}<div class="m"><div class="t"><b>${c.type==='channel'?'📢 ':c.type==='group'?'👥 ':''}${esc(c.title)}</b><span class="d">${l?tm(l.t):''}</span></div><div class="s">${l?esc((c.type==='group'&&l.from!==DB.me?DB.users[l.from]?.name+': ':'')+(l.img?'🖼 Фото':l.file?'📎 '+l.file.name:l.text)):'Нет сообщений'}</div></div>`;
+  r.innerHTML=`${avatar(c)}<div class="m"><div class="t"><b>${c.type==='channel'?'📢 ':c.type==='group'?'👥 ':''}${esc(c.title)}</b><span class="d">${l?tm(l.t):''}</span></div><div class="s">${l?esc((c.type==='group'&&l.from!==DB.me?DB.users[l.from]?.name+': ':'')+(l.sticker?l.sticker+' Стикер':l.gift?'🎁 Подарок '+l.gift.e:l.img?'🖼 Фото':l.file?'📎 '+l.file.name:l.text)):'Нет сообщений'}</div></div>`;
   r.onclick=()=>go('chat',c.id);ls.appendChild(r)});
  $('#sr').onclick=()=>{S.q=S.q?'':' ';render();if(S.q)setTimeout(()=>$('#qi').focus(),50)};
  const qi=$('#qi');qi.oninput=()=>{S.q=qi.value;const p=qi.selectionStart;render();$('#qi').focus();$('#qi').setSelectionRange(p,p)};
  $('#fb').onclick=()=>menu([['👤 Новый чат',()=>go('newchat')],['👥 Новая группа',()=>{S.tmp={kind:'group'};go('newgroup')}],['📢 Новый канал',()=>{S.tmp={kind:'channel'};go('newgroup')}]],true);
- $('#mn').onclick=()=>menu([['⚙️ Мой профиль',()=>go('profile')],['⭐ Избранное',()=>openPrivate(DB.me)],['🔁 Сменить аккаунт',()=>{DB.me=null;S={v:'auth',tmp:{}};save();render()}]])}
+ $('#mn').onclick=()=>menu([['🪙 Монеты: '+bal(u),()=>go('profile')],...(isCr(u)?[['🛠 Панель создателя',()=>go('creator')]]:[]),['⚙️ Мой профиль',()=>go('profile')],['⭐ Избранное',()=>openPrivate(DB.me)],['🔁 Сменить аккаунт',()=>{DB.me=null;S={v:'auth',tmp:{}};save();render()}]])}
 function menu(items,bottom){const m=document.createElement('div');m.className='menu';const d=document.createElement('div');
  if(bottom){d.style.top='auto';d.style.bottom='90px'}else{d.style.right='auto';d.style.left='10px'}
  items.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=e=>{e.stopPropagation();m.remove();f()};d.appendChild(b)});
@@ -136,18 +149,43 @@ ${ch?'<div class="mut">Писать в канале сможете только 
   DB.chats[id]={id,type:S.tmp.kind,title:t,avatar:S.tmp.avatar||'',members:mem,owner:DB.me,msgs:[],created:Date.now()};save();go('chat',id)}}
 function vChat(a){const c=chatView(DB.chats[S.chat]);const can=c.type!=='channel'||c.owner===DB.me;
  a.innerHTML=`<div class="bar"><button class="ib" id="bk">←</button><div id="hd" style="display:flex;gap:10px;align-items:center;flex:1;min-width:0">${avatar(c,40)}<h1>${esc(c.title)}<small>${esc(c.sub)}</small></h1></div></div>
-<div class="msgs" id="ms"></div>${can?`<div class="inp"><button class="ib" id="at">📎</button><textarea id="tx" rows="1" placeholder="Сообщение"></textarea><button class="ib send" id="sd">➤</button></div>`:'<div class="inp" style="justify-content:center;color:var(--mut);padding:14px">Только владелец может публиковать</div>'}`;
+<div class="msgs" id="ms"></div>${can?`<div class="inp"><button class="ib" id="em">😊</button><button class="ib" id="at">📎</button><textarea id="tx" rows="1" placeholder="Сообщение"></textarea><button class="ib send" id="sd">➤</button></div>`:'<div class="inp" style="justify-content:center;color:var(--mut);padding:14px">Только владелец может публиковать</div>'}`;
  $('#bk').onclick=()=>go('list');$('#hd').onclick=()=>go('info',c.id);
  const ms=$('#ms');c.msgs.forEach(m=>{const d=document.createElement('div');const mine=m.from===DB.me;d.className='b'+(mine?' me':'');
-  d.innerHTML=`${c.type==='group'&&!mine?`<div class="n">${esc(DB.users[m.from]?.name)}</div>`:''}${m.img?`<img src="${m.img}">`:''}${m.file?`<a class="f" href="${m.file.data}" download="${esc(m.file.name)}">📄 <span>${esc(m.file.name)}<br><small>${(m.file.size/1024).toFixed(1)} КБ</small></span></a>`:''}${m.text?esc(m.text):''}<div class="tm">${tm(m.t)}${mine?' ✓✓':''}</div>`;ms.appendChild(d)});
+  d.innerHTML=`${c.type==='group'&&!mine?`<div class="n">${nmx(DB.users[m.from])}</div>`:''}${m.sticker?`<div style="font-size:72px;line-height:1.1;text-align:center">${m.sticker}</div>`:''}${m.gift?`<div style="text-align:center;padding:6px 14px"><div style="font-size:64px">${m.gift.e}</div><b>${esc(m.gift.n)}</b><div style="font-size:12px;color:var(--acc)">🎁 Подарок · ${m.gift.p} 🪙</div></div>`:''}${m.img?`<img src="${m.img}">`:''}${m.file?`<a class="f" href="${m.file.data}" download="${esc(m.file.name)}">📄 <span>${esc(m.file.name)}<br><small>${(m.file.size/1024).toFixed(1)} КБ</small></span></a>`:''}${m.text?esc(m.text):''}<div class="tm">${tm(m.t)}${mine?' ✓✓':''}</div>`;ms.appendChild(d)});
  ms.scrollTop=ms.scrollHeight;if(!can)return;
  const tx=$('#tx');tx.oninput=()=>{tx.style.height='auto';tx.style.height=tx.scrollHeight+'px'};
  const post=m=>{DB.chats[c.id].msgs.push({from:DB.me,t:Date.now(),...m});save();render()};
  $('#sd').onclick=()=>{const t=tx.value.trim();if(t)post({text:t})};
+ $('#em').onclick=()=>panel();
+ const other=c.type==='private'&&c.members.length===2?DB.users[c.members.find(m=>m!==DB.me)]:null;
+ function panel(tab='st'){let p=$('#pn');if(!p){p=document.createElement('div');p.id='pn';p.style.cssText='background:var(--panel);border-top:1px solid var(--line);max-height:38%;overflow-y:auto;padding:8px';$('#app').insertBefore(p,$('.inp'))}
+  const tabs=`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="btn ${tab==='st'?'':'sec'}" style="padding:8px" id="t1">Стикеры</button>${other?`<button class="btn ${tab==='gf'?'':'sec'}" style="padding:8px" id="t2">Подарки</button>`:''}<button class="ib" id="t0">✕</button></div>`;
+  p.innerHTML=tabs+(tab==='st'?`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center">${STICKERS.map(x=>`<button style="font-size:44px" data-s="${x}">${x}</button>`).join('')}</div>`
+   :`<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${GIFTS.map(g=>`<button data-g="${g.id}" style="background:var(--bg);border-radius:12px;padding:10px;text-align:center"><div style="font-size:44px">${g.e}</div>${g.n}<div style="color:var(--acc);font-size:13px">${isCr(me())?'бесплатно':g.p+' 🪙'}</div></button>`).join('')}</div><div class="mut" style="margin-top:6px">Ваш баланс: ${bal(me())} 🪙</div>`);
+  $('#t0').onclick=()=>p.remove();$('#t1').onclick=()=>panel('st');if($('#t2'))$('#t2').onclick=()=>panel('gf');
+  p.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>post({sticker:b.dataset.s,text:''}));
+  p.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=GIFTS.find(x=>x.id===b.dataset.g),u=me();
+   if(!isCr(u)){if((u.coins||0)<g.p)return toast('Недостаточно монет 🪙');u.coins-=g.p}
+   (other.gifts=other.gifts||[]).push({id:g.id,e:g.e,n:g.n,from:DB.me,t:Date.now()});post({gift:{...g},text:''})})}
  $('#at').onclick=()=>menu([['🖼 Фото',()=>pick('image/*')],['📄 Файл',()=>pick('*/*')]]);
  function pick(acc){const i=document.createElement('input');i.type='file';i.accept=acc;i.onchange=async()=>{const f=i.files[0];if(!f)return;
   if(acc==='image/*')post({img:await img(f,1024),text:''});
   else{if(f.size>3e6)return toast('Файл слишком большой (макс. 3 МБ)');const fr=new FileReader();fr.onload=()=>post({file:{name:f.name,size:f.size,data:fr.result},text:''});fr.readAsDataURL(f)}};i.click()}}
+function vCreator(a){const u=me();if(!isCr(u))return go('list');
+ a.innerHTML=`<div class="bar"><button class="ib" id="bk">←</button><h1>🛠 Панель создателя</h1></div><div class="pane" style="justify-content:flex-start">
+<div class="mut">Вы — создатель Космограма ✔️. Баланс: ∞</div>
+<div class="sh" style="align-self:flex-start;padding:0">Выдать / забрать монеты</div>
+<select id="us"></select><input id="am" type="number" inputmode="numeric" placeholder="Количество монет">
+<button class="btn" id="gv">🪙 Выдать</button><button class="btn sec" id="tk">Забрать</button><button class="btn sec" id="ga">Выдать всем пользователям</button>
+<div class="sh" style="align-self:flex-start;padding:0">Пользователи</div><div id="ul" style="width:100%"></div></div>`;
+ $('#bk').onclick=()=>go('list');const us=Object.values(DB.users).filter(x=>x.phone!==u.phone);
+ $('#us').innerHTML=us.map(x=>`<option value="${esc(x.phone)}">${esc(x.name)} (${esc(x.phone)})</option>`).join('')||'<option value="">Нет пользователей</option>';
+ const amt=()=>Math.floor(+$('#am').value)||0;
+ $('#gv').onclick=()=>{const t=DB.users[$('#us').value],n=amt();if(!t||n<=0)return toast('Выберите пользователя и сумму');t.coins=(t.coins||0)+n;save();toast(`Выдано ${n} 🪙 → ${esc(t.name)}`,2500);render()};
+ $('#tk').onclick=()=>{const t=DB.users[$('#us').value],n=amt();if(!t||n<=0)return toast('Выберите пользователя и сумму');t.coins=Math.max(0,(t.coins||0)-n);save();toast('Монеты списаны',2500);render()};
+ $('#ga').onclick=()=>{const n=amt();if(n<=0)return toast('Введите сумму');us.forEach(x=>x.coins=(x.coins||0)+n);save();toast(`Каждому выдано по ${n} 🪙`,2500);render()};
+ $('#ul').innerHTML=us.map(x=>`<div class="row" style="padding:6px 0">${avatar(x,40)}<div class="m"><b>${esc(x.name)}</b><div class="s">${esc(x.phone)}</div></div><b>${x.coins||0} 🪙</b></div>`).join('')}
 function vInfo(a){const c=chatView(DB.chats[S.chat]);const own=c.owner===DB.me;
  a.innerHTML=`<div class="bar"><button class="ib" id="bk">←</button><h1>Информация</h1></div><div class="pane">${avatar(c,96)}<h2 style="margin:0">${esc(c.title)}</h2><div class="mut">${esc(c.sub)}</div>
 ${c.type!=='private'&&own?'<button class="btn sec" id="ea">Сменить фото</button><button class="btn sec" id="en">Переименовать</button>':''}
@@ -161,10 +199,11 @@ ${c.type!=='private'?'<button class="btn sec" id="lv" style="color:#e57373">По
  if($('#cl'))$('#cl').onclick=()=>{DB.chats[c.id].msgs=[];save();go('chat',c.id)}}
 function vProfile(a){const u=me();a.innerHTML=`<div class="bar"><button class="ib" id="bk">←</button><h1>Мой профиль</h1></div><div class="pane">
 <div onclick="pickAv(d=>{u.avatar=d;save();render()})">${avatar(u,110)}</div><div class="mut">Нажмите, чтобы изменить фото</div>
-<input id="nm" placeholder="Имя" value="${esc(u.name)}"><input id="un" placeholder="@username" value="${esc(u.username?'@'+u.username:'')}"><div class="mut">${esc(u.phone)}</div><button class="btn" id="ok">Сохранить</button></div>`;
+<input id="nm" placeholder="Имя" value="${esc(u.name)}"><input id="un" placeholder="@username" value="${esc(u.username?'@'+u.username:'')}"><div class="mut">${esc(u.phone)}</div><div class="sh" style="align-self:flex-start;padding:0">🪙 Монеты: ${bal(u)}</div>${giftsHtml(u)}<button class="btn" id="ok">Сохранить</button></div>`;
  $('#bk').onclick=()=>go('list');
  $('#ok').onclick=()=>{const n=$('#nm').value.trim(),x=$('#un').value.trim().replace(/^@/,'');if(!n)return toast('Введите имя');
-  if(x&&Object.values(DB.users).some(o=>o.username===x&&o.phone!==u.phone))return toast('Имя пользователя занято');u.name=n;u.username=x;save();toast('Сохранено',1500);go('list')}}
+  if(x&&Object.values(DB.users).some(o=>o.username===x&&o.phone!==u.phone))return toast('Имя пользователя занято');
+  if(x&&x!==u.username&&!claimOk(x,u.phone))return;if(isCr(u)&&x!==CREATOR)return toast('Создатель не может сменить username');u.name=n;u.username=x;save();toast('Сохранено',1500);go('list')}}
 window.addEventListener('popstate',()=>{});
 document.addEventListener('backbutton',()=>{S.v==='list'?navigator.app?.exitApp?.():go(S.v==='info'?'chat':'list')});
 render();

@@ -20,7 +20,7 @@ jobs:
       - name: Android permissions and icon colors
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <application#' $M
+          sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android

@@ -21,6 +21,12 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
+      - name: Install native host server plugin
+        run: |
+          P=android/app/src/main/java/com/cosmogram/app
+          mkdir -p $P
+          cp native/MainActivity.java native/HostServerPlugin.java $P/
+          sed -i '/^dependencies {/a\    implementation "org.nanohttpd:nanohttpd-websocket:2.3.1"' android/app/build.gradle
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android

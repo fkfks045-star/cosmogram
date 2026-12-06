@@ -2,5 +2,7 @@
   "appId": "com.cosmogram.app",
   "appName": "Космограм",
   "webDir": "www",
-  "android": { "allowMixedContent": true }
+  "android": {
+    "allowMixedContent": true
+  }
 }

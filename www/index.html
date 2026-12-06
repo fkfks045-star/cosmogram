@@ -52,6 +52,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .chk input{width:22px;height:22px}
 .off{background:#7a2f2f;color:#fff;text-align:center;font-size:13px;padding:4px}
 </style></head><body><div id="app"></div>
+<script src="host.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 /* ====== НАСТРОЙКИ: адрес вашего cosmogramserver (можно поменять и в приложении: экран входа → ⚙️ Сервер) ====== */
@@ -91,7 +92,15 @@ function connect(){
  w.onclose=()=>{if(w!==ws)return;S.online=false;for(const k in pend)pend[k].rej(new Error('Нет соединения'));pend={};setTimeout(connect,Math.min(1000*++retry,8000));if(S.v==='boot'||S.v==='list')render()};
 }
 function rpc(op,data={}){return new Promise((res,rej)=>{if(!ws||ws.readyState!==1)return rej(new Error('Нет соединения с сервером'));const id=++rid;pend[id]={res,rej};ws.send(JSON.stringify({id,op,...data}))})}
-function setServer(){const u=prompt('Адрес cosmogramserver (https://...)',SRV);if(!u)return;SRV=u.trim();localStorage.setItem('cg_srv',SRV);const o=ws;ws=null;try{o&&o.close()}catch(e){}S.online=false;retry=0;connect();render()}
+function setServer(){let u=prompt('Адрес сервера: https://... или IP хоста (например 192.168.1.5)',SRV);if(!u)return;u=u.trim();if(!/^https?:\/\//.test(u))u='http://'+u;if(/^http:\/\/[\d.]+$/.test(u))u+=':8765';SRV=u;localStorage.removeItem('cg_host');localStorage.setItem('cg_srv',SRV);const o=ws;ws=null;try{o&&o.close()}catch(e){}S.online=false;retry=0;connect();render()}
+async function becomeHost(){
+ if(!Host.available())return toast('Режим хоста работает только в установленном APK');
+ const k=prompt('Придумайте секретный ключ создателя (по нему вы зарегистрируете cosmogramcreator)',localStorage.getItem('cg_hostkey')||'');if(!k)return;
+ localStorage.setItem('cg_hostkey',k);
+ try{const i=await Host.start(k);localStorage.setItem('cg_host','1');SRV='http://127.0.0.1:'+Host.port;localStorage.setItem('cg_srv',SRV);
+  const o=ws;ws=null;try{o&&o.close()}catch(e){}S.online=false;retry=0;connect();render();
+  setTimeout(()=>toast(`<b>📡 Вы — хост</b><br>Друзья вводят в «⚙️ Сервер» адрес:<br><b style="font-size:18px">${esc(i.ip||'IP не найден (включите Wi-Fi)')}</b><br><small style="color:#9ab">Все должны быть в одной Wi-Fi сети. Приложение хоста должно быть открыто.</small>`,12000),800)}catch(e){err(e)}}
+function hostInfo(){const i=Host.info();toast(i?`<b>📡 Адрес хоста</b><br><b style="font-size:18px">${esc(i.ip||'нет Wi-Fi')}</b><br><small style="color:#9ab">Друзья вводят его в «⚙️ Сервер»</small>`:'Хост не запущен',10000)}
 async function upload(dataUrl,name){const r=await fetch(HB()+'/upload',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok()},body:JSON.stringify({name,data:dataUrl})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Ошибка загрузки');return j.url}
 function onSnap(d){DB.me=d.me.phone;DB.users={...d.users,[d.me.phone]:d.me};DB.chats=d.chats;
  if(['boot','auth','code','profile0'].includes(S.v)){S.v='list';render()}else if(S.v!=='chat')render()}
@@ -118,8 +127,8 @@ const offBar=()=>S.online?'':'<div class="off">Нет соединения с с
 function vBoot(a){a.innerHTML=`<div class="pane" style="justify-content:center"><div class="logo">🚀</div><div class="mut">${S.online?'Вход…':'Подключение к серверу…<br>'+esc(SRV)+'<br>(бесплатный хостинг может просыпаться до минуты)'}</div><button class="btn sec" id="sv">⚙️ Сервер</button><button class="btn sec" id="lo">Выйти</button></div>`;
  $('#sv').onclick=setServer;$('#lo').onclick=()=>{localStorage.removeItem('cg_tok');S.v='auth';render()}}
 function vAuth(a){a.innerHTML=`${offBar()}<div class="pane" style="justify-content:center"><div class="logo">🚀</div><h2 style="margin:0">Космограм</h2><div class="mut">Введите номер телефона, мы отправим код подтверждения</div>
-<input id="ph" type="tel" placeholder="+7 900 000 00 00" value="${esc(S.tmp.phone||'')}"><button class="btn" id="go">Продолжить</button><button class="btn sec" id="sv">⚙️ Сервер</button></div>`;
- $('#sv').onclick=setServer;
+<input id="ph" type="tel" placeholder="+7 900 000 00 00" value="${esc(S.tmp.phone||'')}"><button class="btn" id="go">Продолжить</button><button class="btn sec" id="sv">⚙️ Сервер</button><button class="btn sec" id="hs">📡 Стать хостом (этот телефон — сервер)</button></div>`;
+ $('#sv').onclick=setServer;$('#hs').onclick=becomeHost;
  $('#go').onclick=()=>{const p=$('#ph').value.trim();$('#go').disabled=true;
   rpc('sendCode',{phone:p}).then(d=>{S.tmp={phone:p};go('code');if(d.dev)setTimeout(()=>toast(`<b>📩 Космограм</b><br>Ваш код входа: <b style="font-size:20px">${d.dev}</b><br><small style="color:#9ab">демо-режим сервера (SMS не подключены)</small>`,15000),500)}).catch(e=>{err(e);$('#go')&&($('#go').disabled=false)})}}
 function vCode(a){a.innerHTML=`${offBar()}<div class="bar"><button class="ib" id="bk">←</button><h1>Код подтверждения</h1></div><div class="pane"><div class="mut">Мы отправили SMS с кодом на ${esc(S.tmp.phone)}</div>
@@ -155,7 +164,7 @@ function vList(a){const u=me();const q=S.q||'';
  $('#sr').onclick=()=>{S.q=S.q?'':' ';render();if(S.q)setTimeout(()=>$('#qi').focus(),50)};
  const qi=$('#qi');qi.oninput=()=>{S.q=qi.value;const p=qi.selectionStart;render();$('#qi').focus();$('#qi').setSelectionRange(p,p)};
  $('#fb').onclick=()=>menu([['👤 Новый чат',()=>go('newchat')],['👥 Новая группа',()=>{S.tmp={kind:'group',sel:{},extra:[]};go('newgroup')}],['📢 Новый канал',()=>{S.tmp={kind:'channel',sel:{},extra:[]};go('newgroup')}]],true);
- $('#mn').onclick=()=>menu([['🪙 Монеты: '+bal(u),()=>go('profile')],...(isCr(u)?[['🛠 Панель создателя',()=>go('creator')]]:[]),['⚙️ Мой профиль',()=>go('profile')],['⭐ Избранное',()=>openPrivate(DB.me)],['🔁 Выйти из аккаунта',()=>{rpc('logout').catch(()=>{});localStorage.removeItem('cg_tok');DB={users:{},chats:{},me:null};S={v:'auth',tmp:{},q:'',online:S.online};render()}]])}
+ $('#mn').onclick=()=>menu([['🪙 Монеты: '+bal(u),()=>go('profile')],...(isCr(u)?[['🛠 Панель создателя',()=>go('creator')]]:[]),['⚙️ Мой профиль',()=>go('profile')],['⭐ Избранное',()=>openPrivate(DB.me)],...(localStorage.getItem('cg_host')==='1'?[['📡 Адрес хоста',hostInfo]]:[]),['🔁 Выйти из аккаунта',()=>{rpc('logout').catch(()=>{});localStorage.removeItem('cg_tok');DB={users:{},chats:{},me:null};S={v:'auth',tmp:{},q:'',online:S.online};render()}]])}
 function menu(items,bottom){const m=document.createElement('div');m.className='menu';const d=document.createElement('div');
  if(bottom){d.style.top='auto';d.style.bottom='90px'}else{d.style.right='auto';d.style.left='10px'}
  items.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=e=>{e.stopPropagation();m.remove();f()};d.appendChild(b)});
@@ -247,5 +256,5 @@ function vCreator(a){const u=me();if(!isCr(u))return go('list');
  $('#ga').onclick=()=>{const n=amt();if(!n)return toast('Введите сумму');rpc('cr.giveAll',{amount:n}).then(()=>{toast('Выдано всем',1500);load()}).catch(err)}}
 
 document.addEventListener('backbutton',()=>{if(S.v==='list'||S.v==='auth'||S.v==='boot')navigator.app?.exitApp?.();else go(S.v==='info'?'chat':'list')});
-render();connect();
+(async()=>{if(localStorage.getItem('cg_host')==='1'&&Host.available()){try{await Host.start(localStorage.getItem('cg_hostkey')||'')}catch(e){toast('⚠️ Хост: '+esc(e.message||e))}}connect()})();render();
 </script></body></html>
